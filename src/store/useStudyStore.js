@@ -153,7 +153,45 @@ export const useStudyStore = create(
       },
       settings: {
         googleApiKey: "",
+        groqApiKey: "",
         userName: "Scholar",
+      },
+      // User State (mood, energy, focus, work mode)
+      userState: {
+        mood: 'neutral', // 'energized' | 'focused' | 'tired' | 'stressed' | 'neutral'
+        energy: 3, // 1-5 scale
+        focusQuality: 3, // 1-5 scale
+        workMode: 'normal', // 'deep-focus' | 'light-review' | 'practice' | 'break' | 'normal'
+        lastUpdated: null,
+        customStatus: null, // e.g., "not in mood today", "late night work session"
+        statusExpiresAt: null, // When custom status auto-resets
+      },
+      // User Preferences for AI suggestions
+      userPreferences: {
+        studyTimes: {
+          morning: true, // 6am-12pm
+          afternoon: true, // 12pm-6pm
+          evening: true, // 6pm-10pm
+          night: false, // 10pm-6am
+        },
+        breakFrequency: 'moderate', // 'frequent' | 'moderate' | 'minimal'
+        suggestionTone: 'motivational', // 'motivational' | 'neutral' | 'direct'
+        priorityFocus: 'balanced', // 'deadlines' | 'consistency' | 'balanced'
+        difficultyPreference: 'moderate', // 'challenging' | 'moderate' | 'easy-first'
+        notificationsEnabled: true,
+        notificationTypes: {
+          breaks: true,
+          meals: true,
+          sleep: true,
+          exams: true,
+          deadlines: true,
+        },
+      },
+      // Suggestion feedback tracking
+      suggestionFeedback: {
+        actedOn: [], // IDs of suggestions user acted on
+        dismissed: [], // IDs of suggestions user dismissed
+        lastTrackedDate: null,
       },
       googleCalendarConnected: false,
       lastSyncTime: null,
@@ -169,6 +207,112 @@ export const useStudyStore = create(
         set((state) => ({
           settings: { ...state.settings, ...newSettings },
         })),
+
+      // User State Actions
+      setUserMood: (mood) =>
+        set((state) => ({
+          userState: { 
+            ...state.userState, 
+            mood, 
+            lastUpdated: Date.now() 
+          },
+        })),
+
+      setEnergyLevel: (energy) =>
+        set((state) => ({
+          userState: { 
+            ...state.userState, 
+            energy, 
+            lastUpdated: Date.now() 
+          },
+        })),
+
+      setFocusQuality: (focusQuality) =>
+        set((state) => ({
+          userState: { 
+            ...state.userState, 
+            focusQuality, 
+            lastUpdated: Date.now() 
+          },
+        })),
+
+      setWorkMode: (workMode) =>
+        set((state) => ({
+          userState: { 
+            ...state.userState, 
+            workMode, 
+            lastUpdated: Date.now() 
+          },
+        })),
+
+      setCustomStatus: (customStatus, durationMinutes = null) => {
+        const expiresAt = durationMinutes 
+          ? Date.now() + (durationMinutes * 60 * 1000) 
+          : null;
+        
+        set((state) => ({
+          userState: { 
+            ...state.userState, 
+            customStatus,
+            statusExpiresAt: expiresAt,
+            lastUpdated: Date.now() 
+          },
+        }));
+      },
+
+      clearCustomStatus: () =>
+        set((state) => ({
+          userState: { 
+            ...state.userState, 
+            customStatus: null,
+            statusExpiresAt: null,
+            lastUpdated: Date.now() 
+          },
+        })),
+
+      updateUserPreferences: (preferences) =>
+        set((state) => ({
+          userPreferences: { ...state.userPreferences, ...preferences },
+        })),
+
+      // Suggestion Feedback Actions
+      trackSuggestionAction: (suggestionId, action) => // 'acted' | 'dismissed'
+        set((state) => {
+          const today = new Date().toISOString().split('T')[0];
+          
+          return {
+            suggestionFeedback: {
+              ...state.suggestionFeedback,
+              [action === 'acted' ? 'actedOn' : 'dismissed']: [
+                ...state.suggestionFeedback[action === 'acted' ? 'actedOn' : 'dismissed'],
+                { id: suggestionId, timestamp: Date.now(), date: today }
+              ],
+              lastTrackedDate: today,
+            },
+          };
+        }),
+
+      getSuggestionFeedbackStats: () => {
+        const state = useStudyStore.getState();
+        const today = new Date().toISOString().split('T')[0];
+        
+        const todayActed = state.suggestionFeedback.actedOn.filter(
+          item => item.date === today
+        ).length;
+        
+        const todayDismissed = state.suggestionFeedback.dismissed.filter(
+          item => item.date === today
+        ).length;
+        
+        return {
+          todayActed,
+          todayDismissed,
+          totalActed: state.suggestionFeedback.actedOn.length,
+          totalDismissed: state.suggestionFeedback.dismissed.length,
+          actionRate: state.suggestionFeedback.actedOn.length / 
+            (state.suggestionFeedback.actedOn.length + state.suggestionFeedback.dismissed.length || 1),
+        };
+      },
 
       updatePomodoroSettings: (settings) =>
         set((state) => ({
@@ -515,6 +659,9 @@ export const useStudyStore = create(
             pomodoroSettings: state.pomodoroSettings,
             pomodoroState: state.pomodoroState,
             settings: state.settings,
+            userState: state.userState,
+            userPreferences: state.userPreferences,
+            suggestionFeedback: state.suggestionFeedback,
             googleCalendarConnected: state.googleCalendarConnected,
             selectedCalendarId: state.selectedCalendarId,
             availableCalendars: state.availableCalendars,
@@ -553,6 +700,9 @@ export const useStudyStore = create(
             pomodoroSettings: data.pomodoroSettings || currentState.pomodoroSettings,
             pomodoroState: data.pomodoroState || currentState.pomodoroState,
             settings: data.settings || currentState.settings,
+            userState: data.userState || currentState.userState,
+            userPreferences: data.userPreferences || currentState.userPreferences,
+            suggestionFeedback: data.suggestionFeedback || currentState.suggestionFeedback,
             // Note: googleCalendarConnected is intentionally not restored - user must reconnect for security
             // OAuth tokens are managed by gapi and cannot be exported/imported
             selectedCalendarId: data.selectedCalendarId || 'primary',

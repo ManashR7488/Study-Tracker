@@ -21,12 +21,28 @@ import { persist } from "zustand/middleware";
  */
 
 /**
+ * @typedef {Object} Suggestion
+ * @property {string} id - Unique suggestion identifier
+ * @property {'high' | 'medium' | 'low'} priority - Suggestion priority level
+ * @property {string} title - Suggestion title
+ * @property {string} description - Detailed description
+ * @property {string} reason - Why this suggestion matters
+ * @property {'overdue' | 'exam' | 'neglected' | 'break' | 'hydration' | 'ai' | 'progress'} type - Suggestion type
+ * @property {string} timestamp - ISO timestamp
+ * @property {Object} [action] - Optional action payload
+ */
+
+/**
  * @typedef {Object} AIState
  * @property {Message[]} messages - All chat messages across threads
  * @property {Thread[]} threads - Conversation thread metadata
  * @property {string | null} currentThreadId - Active thread ID
  * @property {boolean} isLoading - Agent processing indicator
  * @property {string | null} apiKey - Gemini API key (persisted)
+ * @property {Suggestion[]} suggestions - AI-generated suggestions
+ * @property {string | null} lastSuggestionTime - Last suggestion generation timestamp
+ * @property {boolean} isSuggestionLoading - Suggestion generation indicator
+ * @property {Object} suggestionSettings - Suggestion preferences
  * @property {(title?: string) => string} newThread - Create new conversation thread
  * @property {(threadId: string) => void} switchThread - Change active thread
  * @property {(threadId: string) => void} deleteThread - Remove thread and messages
@@ -41,6 +57,10 @@ import { persist } from "zustand/middleware";
  * @property {(isLoading: boolean) => void} setLoading - Toggle loading state
  * @property {() => Thread | null} getCurrentThread - Get current thread object
  * @property {(limit?: number) => Thread[]} getRecentThreads - Get recent threads sorted
+ * @property {(suggestions: Suggestion[]) => void} setSuggestions - Store generated suggestions
+ * @property {() => Suggestion[]} getSuggestions - Get current suggestions
+ * @property {(suggestionId: string) => void} dismissSuggestion - Remove a suggestion
+ * @property {(settings: Partial<Object>) => void} updateSuggestionSettings - Update suggestion preferences
  */
 
 /**
@@ -61,6 +81,19 @@ export const useAIStore = create(
       currentThreadId: null,
       isLoading: false,
       apiKey: null,
+      
+      // Suggestion State
+      suggestions: [],
+      lastSuggestionTime: null,
+      isSuggestionLoading: false,
+      suggestionSettings: {
+        enabled: true,
+        frequency: 3600000, // 1 hour in milliseconds
+        maxSuggestions: 5,
+        includeBreakReminders: true,
+        includeHydrationReminders: true,
+        provider: 'groq', // 'groq' or 'gemini'
+      },
 
       // ============================================
       // Thread Management Actions
@@ -327,6 +360,58 @@ export const useAIStore = create(
               new Date(a.lastMessageAt || a.createdAt).getTime()
           )
           .slice(0, limit);
+      },
+
+      // ============================================
+      // Suggestion Management Actions
+      // ============================================
+
+      /**
+       * Store generated suggestions
+       * @param {Suggestion[]} suggestions - Array of suggestions
+       */
+      setSuggestions: (suggestions) => {
+        set({
+          suggestions,
+          lastSuggestionTime: new Date().toISOString(),
+          isSuggestionLoading: false,
+        });
+      },
+
+      /**
+       * Get current suggestions
+       * @returns {Suggestion[]} Current suggestions
+       */
+      getSuggestions: () => {
+        return get().suggestions;
+      },
+
+      /**
+       * Dismiss a specific suggestion
+       * @param {string} suggestionId - Suggestion ID to remove
+       */
+      dismissSuggestion: (suggestionId) => {
+        set((state) => ({
+          suggestions: state.suggestions.filter((s) => s.id !== suggestionId),
+        }));
+      },
+
+      /**
+       * Update suggestion settings
+       * @param {Partial<Object>} settings - Settings to update
+       */
+      updateSuggestionSettings: (settings) => {
+        set((state) => ({
+          suggestionSettings: { ...state.suggestionSettings, ...settings },
+        }));
+      },
+
+      /**
+       * Set suggestion loading state
+       * @param {boolean} isLoading - Loading state
+       */
+      setSuggestionLoading: (isLoading) => {
+        set({ isSuggestionLoading: isLoading });
       },
     }),
     {

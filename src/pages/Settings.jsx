@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useStudyStore } from '../store/useStudyStore';
+import { useAIStore } from '../store/useAIStore';
 import { 
   User, Home, Sliders, Grid, Settings as SettingsIcon, 
   Users, ArrowUpCircle, Lock, FileText, DollarSign, 
   Map, Bell, Smartphone, Mail, Monitor, ChevronDown,
   Download, Upload, Save, Eye, EyeOff, AlertTriangle,
-  Check, FileJson, FileSpreadsheet, Calendar, RefreshCw
+  Check, FileJson, FileSpreadsheet, Calendar, RefreshCw, Brain
 } from 'lucide-react';
 import { downloadJSON, downloadCSV, readJSONFile } from '../utils/downloadHelpers';
 import { generateSubjectsCSV, generateModulesCSV, generateTasksCSV } from '../utils/csvExport';
@@ -14,11 +15,17 @@ import GoogleCalendarSync from '../components/Dashboard/GoogleCalendarSync';
 const Settings = () => {
   const [activeTab, setActiveTab] = useState('general');
   const { settings, updateSettings, subjects, modules, tasks, exportData, importData } = useStudyStore();
+  const suggestionSettings = useAIStore((state) => state.suggestionSettings);
+  const updateSuggestionSettings = useAIStore((state) => state.updateSuggestionSettings);
+  const lastSuggestionTime = useAIStore((state) => state.lastSuggestionTime);
   
   // State for real functionality
   const [apiKey, setApiKey] = useState(settings.googleApiKey || '');
+  const [groqApiKey, setGroqApiKey] = useState(settings.groqApiKey || '');
   const [isSaved, setIsSaved] = useState(false);
+  const [isGroqSaved, setIsGroqSaved] = useState(false);
   const [showKey, setShowKey] = useState(false);
+  const [showGroqKey, setShowGroqKey] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -37,6 +44,12 @@ const Settings = () => {
     updateSettings({ googleApiKey: apiKey });
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2000);
+  };
+
+  const handleSaveGroqApiKey = () => {
+    updateSettings({ groqApiKey: groqApiKey });
+    setIsGroqSaved(true);
+    setTimeout(() => setIsGroqSaved(false), 2000);
   };
 
   const toggleNotification = (key) => {
@@ -128,6 +141,7 @@ const Settings = () => {
       title: 'WORKSPACE',
       items: [
         { id: 'Settings', label: 'Settings', icon: SettingsIcon },
+        { id: 'ai-suggestions', label: 'AI Suggestions', icon: Brain },
         { id: 'members', label: 'Members', icon: Users },
         { id: 'upgrade', label: 'Upgrade', icon: ArrowUpCircle },
         { id: 'security', label: 'Security', icon: Lock },
@@ -266,7 +280,7 @@ const Settings = () => {
                         type={showKey ? "text" : "password"}
                         value={apiKey}
                         onChange={(e) => setApiKey(e.target.value)}
-                        placeholder="sk-..."
+                        placeholder="AIza..."
                         className="w-full pl-4 pr-10 py-2.5 bg-white border border-gray-200 rounded-lg focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 outline-none transition-all font-mono text-sm text-gray-800"
                       />
                       <button 
@@ -284,6 +298,34 @@ const Settings = () => {
                     </button>
                   </div>
                   <p className="text-xs text-gray-500 mt-2">Required for AI Chat functionality.</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 mb-2">Groq API Key (ChatGroq)</label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <input 
+                        type={showGroqKey ? "text" : "password"}
+                        value={groqApiKey}
+                        onChange={(e) => setGroqApiKey(e.target.value)}
+                        placeholder="gsk_..."
+                        className="w-full pl-4 pr-10 py-2.5 bg-white border border-gray-200 rounded-lg focus:border-purple-500 focus:ring-4 focus:ring-purple-50 outline-none transition-all font-mono text-sm text-gray-800"
+                      />
+                      <button 
+                        onClick={() => setShowGroqKey(!showGroqKey)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        {showGroqKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <button 
+                      onClick={handleSaveGroqApiKey}
+                      className={`px-6 py-2.5 rounded-lg font-medium text-white transition-all shadow-sm active:scale-95 ${isGroqSaved ? 'bg-green-600' : 'bg-purple-600 hover:bg-purple-700'}`}
+                    >
+                      {isGroqSaved ? 'Saved' : 'Save'}
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-2">Required for AI Suggestions (uses Llama 3.1 8B Instant model).</p>
                 </div>
               </div>
             </div>
@@ -404,6 +446,234 @@ const Settings = () => {
             </div>
           </div>
         )
+
+      case 'ai-suggestions':
+        return (
+          <div className="max-w-3xl animate-in fade-in duration-500">
+            <div className="mb-8">
+              <h2 className="text-xl font-bold text-gray-900 mb-2 flex items-center gap-2">
+                <Brain className="w-6 h-6 text-indigo-600" />
+                AI Suggestions
+              </h2>
+              <p className="text-sm text-gray-500">
+                Configure your intelligent study suggestions powered by ChatGroq
+              </p>
+            </div>
+
+            <div className="space-y-6">
+              {/* Enable/Disable Suggestions */}
+              <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-100 rounded-xl p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-bold text-gray-900 mb-1">Enable AI Suggestions</h4>
+                    <p className="text-xs text-gray-600">
+                      Generate personalized study recommendations every hour
+                    </p>
+                  </div>
+                  <button 
+                    onClick={() => updateSuggestionSettings({ enabled: !suggestionSettings.enabled })}
+                    className={`w-11 h-6 rounded-full transition-colors relative ${
+                      suggestionSettings.enabled ? 'bg-indigo-600' : 'bg-gray-300'
+                    }`}
+                  >
+                    <div className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow-sm transition-all ${
+                      suggestionSettings.enabled ? 'left-6' : 'left-1'
+                    }`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* API Key Status */}
+              <div className="bg-white border border-gray-200 rounded-xl p-6">
+                <h4 className="text-sm font-bold text-gray-900 mb-3">API Configuration</h4>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-gray-600">Groq API Key:</span>
+                    <span className={`px-2 py-1 rounded ${
+                      settings.groqApiKey 
+                        ? 'bg-green-100 text-green-700' 
+                        : 'bg-red-100 text-red-700'
+                    }`}>
+                      {settings.groqApiKey ? '✓ Configured' : '✗ Not Set'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    {settings.groqApiKey ? (
+                      <>
+                        API key is saved. Using model: <code className="bg-gray-100 px-1 py-0.5 rounded">llama-3.3-70b-versatile</code>
+                      </>
+                    ) : (
+                      <>
+                        Please set your Groq API key in <button onClick={() => setActiveTab('security')} className="text-indigo-600 hover:underline font-medium">Security Settings</button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Provider Selection */}
+              <div className="bg-white border border-gray-200 rounded-xl p-6">
+                <h4 className="text-sm font-bold text-gray-900 mb-3">AI Provider</h4>
+                <p className="text-xs text-gray-500 mb-4">Choose which AI model to use for generating suggestions</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <button
+                    onClick={() => updateSuggestionSettings({ provider: 'groq' })}
+                    className={`p-4 rounded-xl border-2 transition-all ${
+                      suggestionSettings.provider === 'groq'
+                        ? 'border-indigo-500 bg-indigo-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-bold text-gray-900 mb-1">Groq</div>
+                    <div className="text-xs text-gray-500">Llama 3.3 70B</div>
+                    <div className="text-xs text-gray-400 mt-1">Fast, requires API key</div>
+                  </button>
+                  <button
+                    onClick={() => updateSuggestionSettings({ provider: 'gemini' })}
+                    className={`p-4 rounded-xl border-2 transition-all ${
+                      suggestionSettings.provider === 'gemini'
+                        ? 'border-indigo-500 bg-indigo-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="font-bold text-gray-900 mb-1">Gemini</div>
+                    <div className="text-xs text-gray-500">Gemini 2.0 Flash</div>
+                    <div className="text-xs text-gray-400 mt-1">Google AI, uses env key</div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Suggestion Settings */}
+              <div className="bg-white border border-gray-200 rounded-xl p-6">
+                <h4 className="text-sm font-bold text-gray-900 mb-4">Suggestion Preferences</h4>
+                
+                <div className="space-y-4">
+                  {/* Frequency */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h5 className="text-sm font-medium text-gray-900">Update Frequency</h5>
+                      <p className="text-xs text-gray-500 mt-0.5">How often to generate new suggestions</p>
+                    </div>
+                    <div className="relative">
+                      <select 
+                        value={suggestionSettings.frequency}
+                        onChange={(e) => updateSuggestionSettings({ frequency: parseInt(e.target.value) })}
+                        className="appearance-none bg-gray-50 border border-gray-200 text-gray-700 text-sm rounded-lg pl-4 pr-10 py-2 focus:ring-2 focus:ring-indigo-100 outline-none cursor-pointer hover:bg-gray-100 transition-colors"
+                      >
+                        <option value={1800000}>30 minutes</option>
+                        <option value={3600000}>1 hour</option>
+                        <option value={7200000}>2 hours</option>
+                        <option value={14400000}>4 hours</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Max Suggestions */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h5 className="text-sm font-medium text-gray-900">Max Suggestions</h5>
+                      <p className="text-xs text-gray-500 mt-0.5">Number of suggestions to display</p>
+                    </div>
+                    <div className="relative">
+                      <select 
+                        value={suggestionSettings.maxSuggestions}
+                        onChange={(e) => updateSuggestionSettings({ maxSuggestions: parseInt(e.target.value) })}
+                        className="appearance-none bg-gray-50 border border-gray-200 text-gray-700 text-sm rounded-lg pl-4 pr-10 py-2 focus:ring-2 focus:ring-indigo-100 outline-none cursor-pointer hover:bg-gray-100 transition-colors"
+                      >
+                        <option value={3}>3 suggestions</option>
+                        <option value={5}>5 suggestions</option>
+                        <option value={7}>7 suggestions</option>
+                        <option value={10}>10 suggestions</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Include Break Reminders */}
+                  <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                    <div>
+                      <h5 className="text-sm font-medium text-gray-900">Break Reminders</h5>
+                      <p className="text-xs text-gray-500 mt-0.5">Suggest breaks after long study sessions</p>
+                    </div>
+                    <button 
+                      onClick={() => updateSuggestionSettings({ 
+                        includeBreakReminders: !suggestionSettings.includeBreakReminders 
+                      })}
+                      className={`w-11 h-6 rounded-full transition-colors relative ${
+                        suggestionSettings.includeBreakReminders ? 'bg-indigo-600' : 'bg-gray-300'
+                      }`}
+                    >
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow-sm transition-all ${
+                        suggestionSettings.includeBreakReminders ? 'left-6' : 'left-1'
+                      }`} />
+                    </button>
+                  </div>
+
+                  {/* Include Hydration Reminders */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h5 className="text-sm font-medium text-gray-900">Hydration Reminders</h5>
+                      <p className="text-xs text-gray-500 mt-0.5">Remind to stay hydrated during study</p>
+                    </div>
+                    <button 
+                      onClick={() => updateSuggestionSettings({ 
+                        includeHydrationReminders: !suggestionSettings.includeHydrationReminders 
+                      })}
+                      className={`w-11 h-6 rounded-full transition-colors relative ${
+                        suggestionSettings.includeHydrationReminders ? 'bg-indigo-600' : 'bg-gray-300'
+                      }`}
+                    >
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow-sm transition-all ${
+                        suggestionSettings.includeHydrationReminders ? 'left-6' : 'left-1'
+                      }`} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Status Info */}
+              {lastSuggestionTime && (
+                <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
+                  <div className="flex items-start gap-3">
+                    <Bell className="w-5 h-5 text-blue-600 mt-0.5" />
+                    <div>
+                      <h5 className="text-sm font-medium text-blue-900">Last Updated</h5>
+                      <p className="text-xs text-blue-700 mt-1">
+                        Suggestions were last generated {new Date(lastSuggestionTime).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Info Box */}
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
+                <h5 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  How It Works
+                </h5>
+                <ul className="text-xs text-gray-600 space-y-1.5">
+                  <li className="flex items-start gap-2">
+                    <span className="text-indigo-600 mt-0.5">•</span>
+                    <span>AI analyzes your tasks, subjects, and study patterns</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-indigo-600 mt-0.5">•</span>
+                    <span>Identifies overdue tasks, neglected subjects, and upcoming exams</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-indigo-600 mt-0.5">•</span>
+                    <span>Generates personalized action items prioritized by urgency</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-indigo-600 mt-0.5">•</span>
+                    <span>Falls back to rule-based suggestions if AI is unavailable</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        );
 
       default:
         return (

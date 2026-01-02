@@ -1,6 +1,7 @@
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { useStudyStore } from "../store/useStudyStore.js";
+import { useSharedAIContext } from "../store/useSharedAIContext.js";
 
 /**
  * LangChain Tools for Study Tracker
@@ -750,6 +751,248 @@ export const getCurrentDateTime = tool(
 // Export All Tools
 // ============================================
 
+// Context-Aware Tools for Enhanced AI Suggestions
+// ============================================
+
+/**
+ * Tool: getUserState
+ * Returns current user state (mood, energy, work mode, custom status)
+ */
+export const getUserState = tool(
+  async () => {
+    const state = useStudyStore.getState();
+    const userState = state.userState;
+    
+    // Check if custom status expired
+    if (userState.statusExpiresAt && Date.now() > userState.statusExpiresAt) {
+      state.clearCustomStatus();
+      return {
+        ...userState,
+        customStatus: null,
+        statusExpiresAt: null,
+      };
+    }
+    
+    return userState;
+  },
+  {
+    name: "getUserState",
+    description: "Get current user state including mood (tired/neutral/focused/energized/stressed), energy level (1-5), focus quality (1-5), work mode (normal/deep-focus/light-review/practice/break), and any custom status set by the user (e.g., 'not in mood today', 'late night work session'). Use this to adapt suggestions to user's current state.",
+    schema: z.object({}),
+  }
+);
+
+/**
+ * Tool: getUserPreferences
+ * Returns user preferences for AI suggestions
+ */
+export const getUserPreferences = tool(
+  async () => {
+    const state = useStudyStore.getState();
+    return state.userPreferences;
+  },
+  {
+    name: "getUserPreferences",
+    description: "Get user preferences for AI suggestions including: study time windows (morning/afternoon/evening/night), break frequency (frequent/moderate/minimal), suggestion tone (motivational/neutral/direct), priority focus (deadlines/consistency/balanced), difficulty preference (challenging/moderate/easy-first), and notification settings. Use this to personalize suggestions.",
+    schema: z.object({}),
+  }
+);
+
+/**
+ * Tool: setCustomStatus
+ * Set custom user status with optional auto-reset time
+ */
+export const setCustomStatus = tool(
+  async ({ status, durationMinutes }) => {
+    const state = useStudyStore.getState();
+    state.setCustomStatus(status, durationMinutes || null);
+    
+    return {
+      success: true,
+      message: `Custom status set: "${status}"${durationMinutes ? ` (will reset in ${durationMinutes} minutes)` : ''}`,
+      status,
+      expiresAt: durationMinutes ? new Date(Date.now() + durationMinutes * 60 * 1000).toISOString() : null,
+    };
+  },
+  {
+    name: "setCustomStatus",
+    description: "Set a custom user status that affects suggestion generation (e.g., 'not in mood to study', 'late night work session', 'exam week intensive'). Optionally specify duration in minutes for auto-reset. Use this when user expresses a temporary state or work mode change.",
+    schema: z.object({
+      status: z.string().describe("The custom status description (e.g., 'not in mood today', 'intensive study mode')"),
+      durationMinutes: z.number().optional().describe("Duration in minutes before status auto-resets. Common values: 60 (1 hour), 240 (4 hours), 1440 (1 day)"),
+    }),
+  }
+);
+
+/**
+ * Tool: updateUserPreferences
+ * Update user preferences for AI behavior
+ */
+export const updateUserPreferences = tool(
+  async (preferences) => {
+    const state = useStudyStore.getState();
+    state.updateUserPreferences(preferences);
+    
+    return {
+      success: true,
+      message: "User preferences updated successfully",
+      updatedPreferences: preferences,
+    };
+  },
+  {
+    name: "updateUserPreferences",
+    description: "Update user preferences for AI suggestion behavior. Can update: studyTimes (boolean flags for morning/afternoon/evening/night), breakFrequency ('frequent'|'moderate'|'minimal'), suggestionTone ('motivational'|'neutral'|'direct'), priorityFocus ('deadlines'|'consistency'|'balanced'), difficultyPreference ('challenging'|'moderate'|'easy-first'), notificationsEnabled (boolean), notificationTypes (object with break/meal/sleep/exam/deadline booleans).",
+    schema: z.object({
+      studyTimes: z.object({
+        morning: z.boolean().optional(),
+        afternoon: z.boolean().optional(),
+        evening: z.boolean().optional(),
+        night: z.boolean().optional(),
+      }).optional(),
+      breakFrequency: z.enum(['frequent', 'moderate', 'minimal']).optional(),
+      suggestionTone: z.enum(['motivational', 'neutral', 'direct']).optional(),
+      priorityFocus: z.enum(['deadlines', 'consistency', 'balanced']).optional(),
+      difficultyPreference: z.enum(['challenging', 'moderate', 'easy-first']).optional(),
+      notificationsEnabled: z.boolean().optional(),
+      notificationTypes: z.object({
+        breaks: z.boolean().optional(),
+        meals: z.boolean().optional(),
+        sleep: z.boolean().optional(),
+        exams: z.boolean().optional(),
+        deadlines: z.boolean().optional(),
+      }).optional(),
+    }),
+  }
+);
+
+/**
+ * Tool: getTimeContext
+ * Returns detailed time context for time-aware suggestions
+ */
+export const getTimeContext = tool(
+  async () => {
+    const now = new Date();
+    const hour = now.getHours();
+    const dayOfWeek = now.toLocaleDateString('en-US', { weekday: 'long' });
+    
+    let timeOfDay = 'morning';
+    let suggestedActivity = 'Start with focused study';
+    
+    if (hour >= 6 && hour < 12) {
+      timeOfDay = 'morning';
+      if (hour < 9) {
+        suggestedActivity = 'Fresh start - breakfast and planning';
+      } else {
+        suggestedActivity = 'Peak focus time - tackle challenging topics';
+      }
+    } else if (hour >= 12 && hour < 14) {
+      timeOfDay = 'midday';
+      suggestedActivity = 'Lunch break time - recharge and review';
+    } else if (hour >= 14 && hour < 18) {
+      timeOfDay = 'afternoon';
+      suggestedActivity = 'Deep work session or practice problems';
+    } else if (hour >= 18 && hour < 22) {
+      timeOfDay = 'evening';
+      suggestedActivity = 'Review, light study, or practice';
+    } else {
+      timeOfDay = 'night';
+      if (hour >= 22) {
+        suggestedActivity = 'Wind down - prepare for sleep';
+      } else {
+        suggestedActivity = 'Very late - consider resting';
+      }
+    }
+    
+    return {
+      currentTime: now.toISOString(),
+      hour,
+      timeOfDay,
+      dayOfWeek,
+      isWeekend: dayOfWeek === 'Saturday' || dayOfWeek === 'Sunday',
+      suggestedActivity,
+    };
+  },
+  {
+    name: "getTimeContext",
+    description: "Get detailed time context including current time, time of day (morning/midday/afternoon/evening/night), day of week, weekend status, and activity suggestions appropriate for the current time. Use this to generate time-aware suggestions (e.g., breakfast in morning, lunch at midday, sleep at night).",
+    schema: z.object({}),
+  }
+);
+
+/**
+ * Tool: getCurrentSuggestions
+ * Get current AI-generated suggestions for reference in chat
+ */
+export const getCurrentSuggestions = tool(
+  async () => {
+    const sharedContext = useSharedAIContext.getState();
+    const aiStore = await import('../store/useAIStore.js').then(m => m.useAIStore);
+    const suggestions = aiStore.getState().suggestions;
+    
+    return {
+      suggestions: suggestions.map(s => ({
+        ...s,
+        id: s.title + '-' + s.type, // Create ID for reference
+      })),
+      count: suggestions.length,
+      lastGenerated: sharedContext.lastSuggestionMetadata.generatedAt 
+        ? new Date(sharedContext.lastSuggestionMetadata.generatedAt).toLocaleString()
+        : 'Never',
+    };
+  },
+  {
+    name: "getCurrentSuggestions",
+    description: "Get the current list of AI-generated study suggestions. Use this to reference or explain suggestions when user asks about them (e.g., 'Why am I getting this suggestion?', 'Tell me about my suggestions'). Returns array of suggestions with priority, title, description, reason, and type.",
+    schema: z.object({}),
+  }
+);
+
+/**
+ * Tool: refreshSuggestionsNow
+ * Trigger immediate suggestion regeneration
+ */
+export const refreshSuggestionsNow = tool(
+  async () => {
+    const aiStore = await import('../store/useAIStore.js').then(m => m.useAIStore);
+    const { generateSuggestions, getGroqApiKey } = await import('../agent/suggestionAgent.js');
+    const { generateRuleBasedSuggestions } = await import('../utils/suggestionEngine.js');
+    
+    aiStore.getState().setSuggestionLoading(true);
+    
+    try {
+      const groqApiKey = getGroqApiKey();
+      let suggestions = [];
+      
+      if (groqApiKey) {
+        suggestions = await generateSuggestions(groqApiKey);
+      } else {
+        const studyData = useStudyStore.getState();
+        const today = new Date().toISOString().split('T')[0];
+        suggestions = generateRuleBasedSuggestions(studyData, today);
+      }
+      
+      aiStore.getState().setSuggestions(suggestions);
+      return {
+        success: true,
+        message: `Generated ${suggestions.length} new suggestions`,
+        suggestions: suggestions.slice(0, 3).map(s => s.title), // Show first 3 titles
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: `Failed to generate suggestions: ${error.message}`,
+      };
+    } finally {
+      aiStore.getState().setSuggestionLoading(false);
+    }
+  },
+  {
+    name: "refreshSuggestionsNow",
+    description: "Manually trigger immediate regeneration of study suggestions. Use this when user explicitly asks to 'refresh suggestions', 'generate new suggestions', or 'update recommendations'. Returns success status and preview of new suggestions.",
+    schema: z.object({}),
+  }
+);
+
 /**
  * Array of all available LangChain tools for the study tracker agent
  * 
@@ -758,7 +1001,10 @@ export const getCurrentDateTime = tool(
  * - Module management: createModule, listModules
  * - Task management: createTask, listTasks
  * - Session management: createSession, getStudyStats
- * - Utilities: parseSyllabus, explainTopic
+ * - Context-aware: getUserState, getUserPreferences, setCustomStatus, updateUserPreferences, getTimeContext
+ * - Suggestion tools: getCurrentSuggestions, refreshSuggestionsNow (chat agent only)
+ * - Utilities: parseSyllabus, explainTopic, getCurrentDateTime
+ * - Events: createEvent, listEvents, deleteEvent
  */
 export const tools = [
   createSubject,
@@ -776,4 +1022,12 @@ export const tools = [
   createEvent,
   listEvents,
   deleteEvent,
+  getUserState,
+  getUserPreferences,
+  setCustomStatus,
+  updateUserPreferences,
+  getTimeContext,
+  getCurrentSuggestions,
+  refreshSuggestionsNow,
 ];
+
