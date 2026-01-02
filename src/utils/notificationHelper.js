@@ -69,8 +69,8 @@ export function showSuggestionNotification(suggestion, onClick) {
   // Create notification options
   const options = {
     body: description,
-    icon: '/vite.svg', // Use app icon
-    badge: '/vite.svg',
+    icon: '/image.png', // Use app icon
+    badge: '/image.png',
     tag: `suggestion-${type}-${Date.now()}`,
     requireInteraction: priority === 'high', // Keep high priority visible
     vibrate: priority === 'high' ? [200, 100, 200] : [100],
@@ -127,8 +127,8 @@ export function showTimeBasedNotification({ title, message, type }, onClick) {
 
   const options = {
     body: message,
-    icon: '/vite.svg',
-    badge: '/vite.svg',
+    icon: '/image.png',
+    badge: '/image.png',
     tag: `time-based-${type}-${Date.now()}`,
     requireInteraction: type === 'exam' || type === 'deadline',
     vibrate: [200, 100, 200],
