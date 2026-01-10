@@ -22,10 +22,13 @@ const Settings = () => {
   // State for real functionality
   const [apiKey, setApiKey] = useState(settings.googleApiKey || '');
   const [groqApiKey, setGroqApiKey] = useState(settings.groqApiKey || '');
+  const [tavilyApiKey, setTavilyApiKey] = useState(settings.tavilyApiKey || '');
   const [isSaved, setIsSaved] = useState(false);
   const [isGroqSaved, setIsGroqSaved] = useState(false);
+  const [isTavilySaved, setIsTavilySaved] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [showGroqKey, setShowGroqKey] = useState(false);
+  const [showTavilyKey, setShowTavilyKey] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -50,6 +53,12 @@ const Settings = () => {
     updateSettings({ groqApiKey: groqApiKey });
     setIsGroqSaved(true);
     setTimeout(() => setIsGroqSaved(false), 2000);
+  };
+
+  const handleSaveTavilyApiKey = () => {
+    updateSettings({ tavilyApiKey: tavilyApiKey });
+    setIsTavilySaved(true);
+    setTimeout(() => setIsTavilySaved(false), 2000);
   };
 
   const toggleNotification = (key) => {
@@ -326,6 +335,35 @@ const Settings = () => {
                     </button>
                   </div>
                   <p className="text-xs text-gray-500 mt-2">Required for AI Suggestions (uses Llama 3.1 8B Instant model).</p>
+                  <p className="text-xs text-gray-500 mt-2">Required for AI Suggestions (uses Llama 3.1 8B Instant model).</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 mb-2">Tavily API Key (Web Search)</label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <input 
+                        type={showTavilyKey ? "text" : "password"}
+                        value={tavilyApiKey}
+                        onChange={(e) => setTavilyApiKey(e.target.value)}
+                        placeholder="tvly-..."
+                        className="w-full pl-4 pr-10 py-2.5 bg-white border border-gray-200 rounded-lg focus:border-cyan-500 focus:ring-4 focus:ring-cyan-50 outline-none transition-all font-mono text-sm text-gray-800"
+                      />
+                      <button 
+                        onClick={() => setShowTavilyKey(!showTavilyKey)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        {showTavilyKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <button 
+                      onClick={handleSaveTavilyApiKey}
+                      className={`px-6 py-2.5 rounded-lg font-medium text-white transition-all shadow-sm active:scale-95 ${isTavilySaved ? 'bg-green-600' : 'bg-cyan-600 hover:bg-cyan-700'}`}
+                    >
+                      {isTavilySaved ? 'Saved' : 'Save'}
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-2">Required for active web search capabilities.</p>
                 </div>
               </div>
             </div>

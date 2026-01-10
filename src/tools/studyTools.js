@@ -3,8 +3,12 @@ import { z } from "zod";
 import { useStudyStore } from "../store/useStudyStore.js";
 import { useSharedAIContext } from "../store/useSharedAIContext.js";
 
+import { searchWeb } from "./webSearch.js";
+import { generateQuiz, createFlashcards } from "./educationTools.js";
+
 /**
  * LangChain Tools for Study Tracker
+
  * 
  * Bridges LangChain agent capabilities with Zustand store operations.
  * Each tool wraps a store action with Zod schema validation.
@@ -25,6 +29,9 @@ import { useSharedAIContext } from "../store/useSharedAIContext.js";
  * - createEvent: Add exams, holidays, or study notes to the calendar
  * - listEvents: View upcoming events
  * - deleteEvent: Remove events
+ * - searchWeb: Search the web for information
+ * - generateQuiz: Generate a practice quiz
+ * - createFlashcards: Create flashcards for a topic
  */
 
 // Predefined color palette for subjects (same as useStudyStore)
@@ -798,6 +805,10 @@ export const getUserPreferences = tool(
   }
 );
 
+// Export all tools including new ones
+export { searchWeb, generateQuiz, createFlashcards };
+
+
 /**
  * Tool: setCustomStatus
  * Set custom user status with optional auto-reset time
@@ -1029,5 +1040,8 @@ export const tools = [
   getTimeContext,
   getCurrentSuggestions,
   refreshSuggestionsNow,
+  searchWeb,
+  generateQuiz,
+  createFlashcards,
 ];
 

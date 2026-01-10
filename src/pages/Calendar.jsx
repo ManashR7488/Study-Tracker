@@ -258,7 +258,41 @@ const Calendar = () => {
     return [...dayEvents, ...dayTasks, ...daySessions];
   };
 
+  // Helper helper to generate item classes with hover recovery
+  const getItemClasses = (item, isPast) => {
+    // Base vibrant classes
+    let vibrant = '';
+    if (item._type === 'event') {
+        vibrant = item.type === 'exam' 
+            ? 'bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-rose-200/50'
+            : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-orange-200/50';
+    } else if (item._type === 'task') {
+        vibrant = 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-indigo-200/50';
+    } else { // session
+        vibrant = 'bg-gradient-to-r from-emerald-400 to-teal-500 text-white shadow-emerald-200/50';
+    }
+
+    if (!isPast) return vibrant;
+
+    // Past classes with group-hover recovery
+    let hoverVibrant = '';
+    if (item._type === 'event') {
+         hoverVibrant = item.type === 'exam'
+            ? 'group-hover:bg-gradient-to-r group-hover:from-rose-500 group-hover:to-red-500 group-hover:text-white group-hover:shadow-rose-200/50'
+            : 'group-hover:bg-gradient-to-r group-hover:from-amber-400 group-hover:to-orange-500 group-hover:text-white group-hover:shadow-orange-200/50';
+    } else if (item._type === 'task') {
+        hoverVibrant = 'group-hover:bg-gradient-to-r group-hover:from-indigo-500 group-hover:to-violet-600 group-hover:text-white group-hover:shadow-indigo-200/50';
+    } else {
+        hoverVibrant = 'group-hover:bg-gradient-to-r group-hover:from-emerald-400 group-hover:to-teal-500 group-hover:text-white group-hover:shadow-emerald-200/50';
+    }
+
+    return `bg-gray-200 text-gray-500 border-gray-300 shadow-none ${hoverVibrant} transition-all`;
+  };
+
   // Grid Generators
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
   const renderMonthView = () => {
     const firstDay = new Date(year, month, 1).getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -274,6 +308,7 @@ const Calendar = () => {
           const date = new Date(year, month, day);
           const items = getDayItems(date);
           const isToday = new Date().toDateString() === date.toDateString();
+          const isPast = date < today;
 
           return (
             <div 
@@ -283,7 +318,9 @@ const Calendar = () => {
                 relative h-full min-h-[90px] p-2 rounded-3xl border transition-all duration-300 cursor-pointer flex flex-col gap-1.5 group
                 ${isToday 
                   ? 'bg-white/90 border-indigo-300 shadow-xl shadow-indigo-100/50 ring-2 ring-indigo-500/20 z-10 scale-[1.01] hover:z-30' 
-                  : 'bg-white/40 border-indigo-100 shadow hover:bg-white/80 hover:scale-[1.01] hover:shadow-lg hover:shadow-gray-200/50 hover:border-white/80 hover:z-20'
+                  : isPast
+                    ? 'bg-gray-50/50 border-gray-100 opacity-75 grayscale-[0.3] hover:bg-white hover:border-indigo-200 hover:opacity-100 hover:grayscale-0 hover:shadow-lg hover:z-20'
+                    : 'bg-white/40 border-indigo-100 shadow hover:bg-white/80 hover:scale-[1.01] hover:shadow-lg hover:shadow-gray-200/50 hover:border-white/80 hover:z-20'
                 }
               `}
             >
@@ -311,16 +348,12 @@ const Calendar = () => {
                 return (
                   <div className={`flex-1 grid grid-cols-${cols} gap-1 overflow-hidden w-full content-start`}>
                     {items.slice(0, maxItems).map((item, i) => (
-                      <div key={i} className={`
+                      <div 
+                        key={i} 
+                        title={isPast ? `Past event — ${date.toLocaleDateString()}` : item.title}
+                        className={`
                         text-[8px] px-1.5 py-1 rounded-full font-bold truncate shadow-sm flex items-center gap-1 transition-transform hover:scale-[1.05] border border-white/20 justify-center
-                        ${item._type === 'event' 
-                          ? (item.type === 'exam' 
-                              ? 'bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-rose-200/50' 
-                              : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-orange-200/50')
-                          : item._type === 'task' 
-                            ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-indigo-200/50'
-                            : 'bg-gradient-to-r from-emerald-400 to-teal-500 text-white shadow-emerald-200/50'
-                        }
+                        ${getItemClasses(item, isPast)}
                       `}>
                         <span className="truncate">{item.title || `${item.duration}m`}</span>
                       </div>
@@ -357,13 +390,19 @@ const Calendar = () => {
         {weekDays.map((date, i) => {
           const items = getDayItems(date);
           const isToday = new Date().toDateString() === date.toDateString();
+          const isPast = date < today;
           
           return (
             <div key={i} className={`
               flex flex-col h-full rounded-3xl border overflow-hidden
-              ${isToday ? 'bg-white/60 border-indigo-200' : 'bg-white/30 border-white/40'}
+              ${isToday 
+                ? 'bg-white/60 border-indigo-200' 
+                : isPast
+                  ? 'bg-gray-50/50 border-gray-100 opacity-80 hover:bg-white hover:border-indigo-200 hover:opacity-100 hover:shadow-lg'
+                  : 'bg-white/30 border-white/40'
+              }
             `}>
-              <div className={`p-3 text-center border-b ${isToday ? 'border-indigo-100' : 'border-white/20'}`}>
+              <div className={`p-3 text-center border-b ${isToday ? 'border-indigo-100' : isPast ? 'border-gray-100' : 'border-white/20'}`}>
                 <div className="text-xs font-bold text-gray-500 uppercase mb-1">{DAYS[date.getDay()]}</div>
                 <div className={`
                     w-10 h-10 mx-auto flex items-center justify-center rounded-full text-xl font-bold
@@ -374,15 +413,21 @@ const Calendar = () => {
               </div>
               <div className="flex-1 p-2 space-y-2 overflow-y-auto custom-scrollbar">
                 {items.map((item, idx) => (
-                  <div key={idx} onClick={() => setSelectedDate(date)} className="
-                    p-3 rounded-2xl bg-white shadow-sm border border-gray-100 hover:shadow-md transition-all cursor-pointer group
-                  ">
-                    <p className="font-bold text-gray-800 text-xs mb-1 line-clamp-2">{item.title || 'Study Session'}</p>
+                  <div key={idx} onClick={() => setSelectedDate(date)} className={`
+                    p-3 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-all cursor-pointer group
+                    ${isPast ? 'bg-gray-50 opacity-75 hover:bg-white hover:opacity-100' : 'bg-white'}
+                  `}>
+                    <p className={`font-bold text-xs mb-1 line-clamp-2 transition-colors ${isPast ? 'text-gray-500 group-hover:text-gray-800' : 'text-gray-800'}`}>{item.title || 'Study Session'}</p>
                     <div className="flex items-center justify-between">
-                       <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider
-                         ${item._type === 'event' ? 'bg-amber-100 text-amber-700' : 
-                           item._type === 'task' ? 'bg-indigo-100 text-indigo-700' : 
-                           'bg-emerald-100 text-emerald-700'}
+                       <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider transition-colors
+                         ${isPast 
+                            ? `bg-gray-200 text-gray-500 
+                               ${item._type === 'event' ? 'group-hover:bg-amber-100 group-hover:text-amber-700' : 
+                                 item._type === 'task' ? 'group-hover:bg-indigo-100 group-hover:text-indigo-700' : 
+                                 'group-hover:bg-emerald-100 group-hover:text-emerald-700'}`
+                            : item._type === 'event' ? 'bg-amber-100 text-amber-700' : 
+                              item._type === 'task' ? 'bg-indigo-100 text-indigo-700' : 
+                              'bg-emerald-100 text-emerald-700'}
                        `}>
                          {item._type === 'event' ? item.type : item._type}
                        </span>

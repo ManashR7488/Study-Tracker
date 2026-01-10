@@ -1,6 +1,14 @@
 /**
+ * Detect incomplete markdown code blocks during streaming
+ * Used by StreamingMessage.jsx to handle partial triple-backtick fences.
+ * 
+ * Note: This is NOT for manual chunk batching (LangGraph handles that natively).
+ * This utility only ensures proper rendering of incomplete markdown during streaming.
+ */
+
+/**
  * Buffer markdown chunks and detect incomplete code blocks
- * @param {string} chunk - New text chunk
+ * @param {string} chunk - New text chunk (unused, kept for backward compatibility)
  * @param {string} accumulated - Previously accumulated text
  * @returns {{safe: string, incomplete: string, isComplete: boolean}}
  */

@@ -2,7 +2,8 @@ import { useRef, useEffect, useState } from 'react';
 
 /**
  * Custom hook to throttle rapid value updates
- * Batches streaming updates to reduce re-renders
+ * Throttles rapid UI updates during LangGraph streaming to reduce React re-renders.
+ * This is UI-level optimization; LangGraph handles agent-level streaming natively.
  * 
  * @param {any} value - Value to throttle
  * @param {number} delay - Delay in ms (default 100ms)

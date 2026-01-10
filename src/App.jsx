@@ -33,7 +33,7 @@ function App() {
   useEffect(() => {
     if (userPreferences.notificationsEnabled) {
       requestNotificationPermission().then((permission) => {
-        console.log(`🔔 Notification permission: ${permission}`);
+        // console.log(`🔔 Notification permission: ${permission}`);
       });
     }
   }, [userPreferences.notificationsEnabled]);
@@ -43,7 +43,7 @@ function App() {
     // Function to generate suggestions
     const fetchSuggestions = async () => {
       if (!suggestionSettings.enabled) {
-        console.log('📭 Suggestions disabled in settings');
+        // console.log('📭 Suggestions disabled in settings');
         return;
       }
 
@@ -51,12 +51,12 @@ function App() {
       if (lastSuggestionTime) {
         const timeSinceLastGeneration = Date.now() - new Date(lastSuggestionTime).getTime();
         if (timeSinceLastGeneration < suggestionSettings.frequency) {
-          console.log('⏱️ Too soon for new suggestions');
+          // console.log('⏱️ Too soon for new suggestions');
           return;
         }
       }
 
-      console.log('🤖 Generating suggestions...');
+      // console.log('🤖 Generating suggestions...');
       setSuggestionLoading(true);
 
       try {
@@ -64,7 +64,7 @@ function App() {
         const { apiKey, provider } = getSuggestionConfig();
         
         if (apiKey || provider === 'gemini') {
-          console.log(`✨ Using ${provider === 'gemini' ? 'Gemini' : 'Groq'} for suggestions`);
+          // console.log(`✨ Using ${provider === 'gemini' ? 'Gemini' : 'Groq'} for suggestions`);
           const suggestions = await generateSuggestions(apiKey, provider);
           setSuggestions(suggestions);
           
@@ -88,7 +88,7 @@ function App() {
             }
           }
         } else {
-          console.log('📋 No API key configured, using rule-based suggestions');
+          // console.log('📋 No API key configured, using rule-based suggestions');
           // Fallback to rule-based suggestions
           const studyData = useStudyStore.getState();
           const today = new Date().toISOString().split('T')[0];
@@ -121,7 +121,7 @@ function App() {
 
     // Cleanup interval on unmount
     return () => {
-      console.log('🛑 Clearing suggestion interval');
+      // console.log('🛑 Clearing suggestion interval');
       clearInterval(intervalId);
     };
   }, [suggestionSettings.enabled, suggestionSettings.frequency, lastSuggestionTime, setSuggestions, setSuggestionLoading, userPreferences.notificationsEnabled, userPreferences.notificationTypes]);

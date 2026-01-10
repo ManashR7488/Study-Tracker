@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, CheckSquare } from 'lucide-react';
+import { Plus, CheckSquare, CheckCircle2 } from 'lucide-react';
 import { useStudyStore } from '../store/useStudyStore';
 import TaskCard from '../components/Tasks/TaskCard';
 import TaskForm from '../components/Tasks/TaskForm';
@@ -31,89 +31,138 @@ const Tasks = () => {
     }
   };
 
-  const filteredTasks = tasks
-    .filter(t => {
-      if (filter === 'todo' && t.completed) return false;
-      if (filter === 'completed' && !t.completed) return false;
-      return t.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-             t.description.toLowerCase().includes(searchQuery.toLowerCase());
-    })
-    .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)); // Sort by due date
+  // Grouping Logic
+  const getTaskGroups = () => {
+    const groups = {
+        overdue: [],
+        today: [],
+        upcoming: [],
+        completed: []
+    };
+
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    tasks.forEach(task => {
+        // Filter logic
+        if (!task.title.toLowerCase().includes(searchQuery.toLowerCase()) && 
+            !task.description.toLowerCase().includes(searchQuery.toLowerCase())) {
+            return;
+        }
+
+        if (task.completed) {
+            groups.completed.push(task);
+            return;
+        }
+
+        const taskDate = new Date(task.dueDate);
+        taskDate.setHours(0,0,0,0);
+
+        if (taskDate < today) {
+            groups.overdue.push(task);
+        } else if (taskDate.getTime() === today.getTime()) {
+            groups.today.push(task);
+        } else {
+            groups.upcoming.push(task);
+        }
+    });
+
+    // Sort items within groups
+    const sortFn = (a, b) => new Date(a.dueDate) - new Date(b.dueDate);
+    groups.overdue.sort(sortFn);
+    groups.today.sort(sortFn);
+    groups.upcoming.sort(sortFn);
+    groups.completed.sort((a, b) => new Date(b.dueDate) - new Date(a.dueDate)); // Most recent completed first
+
+    return groups;
+  };
+
+  const groups = getTaskGroups();
+  const hasTasks = Object.values(groups).some(g => g.length > 0);
+
+  const renderTaskGroup = (title, groupTasks, icon, colorClass) => {
+    if (groupTasks.length === 0) return null;
+    return (
+        <div className="mb-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
+            <h3 className={`font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2 ${colorClass}`}>
+                {icon}
+                {title}
+                <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full ml-auto">{groupTasks.length}</span>
+            </h3>
+            <div className="space-y-2">
+                {groupTasks.map(task => (
+                    <TaskCard
+                        key={task.id}
+                        task={task}
+                        subject={subjects.find(s => s.id === task.subjectId)}
+                        module={modules.find(m => m.id === task.moduleId)}
+                        onEdit={(t) => { setEditingTask(t); setIsFormOpen(true); }}
+                        onDelete={handleDelete}
+                        onToggle={toggleTaskComplete}
+                    />
+                ))}
+            </div>
+        </div>
+    );
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-medium text-gray-600">Tasks</h2>
-          <p className="text-gray-400 text-sm">Stay on top of your responsibilities</p>
-        </div>
-        
-        <div className="flex items-center gap-3">
-          <div className="flex bg-white rounded-xl p-1 shadow-sm border border-gray-100">
-            {['all', 'todo', 'completed'].map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                  filter === f 
-                    ? 'bg-indigo-50 text-indigo-600 shadow-sm' 
-                    : 'text-gray-500 hover:text-gray-700'
-                } capitalize`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
+    <div className="relative h-full flex flex-col -">
+        {/* Header & Actions */}
+        <div className="sticky w-full top-16 z-30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0 px-4 py-4 -mt-4 bg-gray-50/95 backdrop-blur-xl border-b border-gray-100/50 shadow-sm transition-all duration-300">
+             {/* Filter Toggles */}
+             <div className="flex bg-white p-1 rounded-xl self-start sm:self-auto shadow-sm border border-gray-100">
+                {['todo', 'overdue', 'completed', 'all'].map((f) => (
+                    <button
+                        key={f}
+                        onClick={() => setFilter(f)}
+                        className={`px-4 py-1.5 rounded-lg text-xs font-bold capitalize transition-all duration-200 ${
+                        filter === f 
+                            ? 'bg-gray-900 text-white shadow-md' 
+                            : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'
+                        }`}
+                    >
+                        {f}
+                    </button>
+                ))}
+            </div>
 
-          <button
-            onClick={() => {
-              setEditingTask(null);
-              setIsFormOpen(true);
-            }}
-            className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium transition-colors shadow-lg shadow-indigo-200"
-          >
-            <Plus className="w-5 h-5" />
-            <span className="hidden sm:inline">Add Task</span>
-          </button>
+            <button
+                onClick={() => { setEditingTask(null); setIsFormOpen(true); }}
+                className="flex items-center gap-2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all shadow-lg shadow-indigo-200 hover:shadow-xl hover:scale-105 active:scale-95 text-sm"
+            >
+                <Plus className="w-4 h-4" />
+                <span className="hidden sm:inline">New Task</span>
+            </button>
         </div>
-      </div>
 
-      {filteredTasks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-gray-200">
-          <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mb-4">
-            <CheckSquare className="w-8 h-8 text-indigo-400" />
-          </div>
-          <h3 className="text-xl font-bold text-gray-800 mb-2">No tasks found</h3>
-          <p className="text-gray-500 text-center max-w-sm mb-6">
-            {filter === 'all' 
-              ? "You haven't added any tasks yet." 
-              : `No ${filter} tasks found.`}
-          </p>
-          <button
-            onClick={() => setIsFormOpen(true)}
-            className="text-indigo-600 font-medium hover:text-indigo-700 transition-colors"
-          >
-            Create a task
-          </button>
+        {/* Scrollable List */}
+        <div className="flex-1 overflow-y-auto px-1 pt-4 custom-scrollbar">
+            {!hasTasks ? (
+                 <div className="h-full flex flex-col items-center justify-center text-gray-400 pb-20">
+                    <div className="w-20 h-20 bg-gray-50 rounded-3xl flex items-center justify-center mb-6 shadow-sm border border-gray-100">
+                        <CheckSquare className="w-10 h-10 text-gray-300" />
+                    </div>
+                    <p className="font-medium text-lg text-gray-600">All caught up</p>
+                    <p className="text-sm opacity-60">Enjoy your free time!</p>
+                </div>
+            ) : (
+                <div className="max-w-5xl mx-auto w-full">
+                    {/* Filter logic applied in rendering */}
+                    {(filter === 'all' || filter === 'todo') && renderTaskGroup('Today', groups.today, <CheckSquare className="w-4 h-4" />, 'text-indigo-600')}
+                    {(filter === 'all' || filter === 'todo') && renderTaskGroup('Upcoming', groups.upcoming, <CheckSquare className="w-4 h-4" />, 'text-gray-500')}
+                    {(filter === 'all' || filter === 'todo' || filter === 'overdue') && renderTaskGroup('Overdue', groups.overdue, <CheckSquare className="w-4 h-4" />, 'text-red-500')}
+                    
+                    {/* Completed Section - only show if All or Completed filter is active */}
+                    {(filter === 'all' || filter === 'completed') && groups.completed.length > 0 && (
+                        <>
+                            {(filter === 'all') && <div className="h-px bg-gray-200 my-8 w-full" />}
+                            {renderTaskGroup('Completed', groups.completed, <CheckCircle2 className="w-4 h-4" />, 'text-emerald-600 opacity-75')}
+                        </>
+                    )}
+                </div>
+            )}
         </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredTasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              subject={subjects.find(s => s.id === task.subjectId)}
-              module={modules.find(m => m.id === task.moduleId)}
-              onEdit={(t) => {
-                setEditingTask(t);
-                setIsFormOpen(true);
-              }}
-              onDelete={handleDelete}
-              onToggle={toggleTaskComplete}
-            />
-          ))}
-        </div>
-      )}
 
       <TaskForm
         isOpen={isFormOpen}

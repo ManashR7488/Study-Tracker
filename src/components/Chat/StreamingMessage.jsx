@@ -3,14 +3,22 @@ import { bufferMarkdownChunk } from '../../utils/streamingBuffer';
 import { parseLLMMarkdown } from '../../utils/markdownParser';
 import MarkdownRenderer from './MarkdownRenderer';
 import ParsedViewer from './ParsedViewer';
+import ToolExecutionIndicator from './ToolExecutionIndicator';
 import { Sparkles } from 'lucide-react';
 import { STREAMING_CONFIG } from '../../config/streaming';
 
 /**
  * Message component with streaming safety and deferred parsing
  * Optimized to prevent render storms during streaming
+ * Now includes tool execution visualization
  */
-export default function StreamingMessage({ content, isStreaming }) {
+export default function StreamingMessage({ 
+  content, 
+  isStreaming, 
+  activeToolCalls = [], 
+  completedTools = [], 
+  showToolExecution = true 
+}) {
   const contentRef = useRef('');
   const [renderedContent, setRenderedContent] = useState('');
   const [parsedContent, setParsedContent] = useState(null);
@@ -56,6 +64,15 @@ export default function StreamingMessage({ content, isStreaming }) {
 
   return (
     <div className="space-y-2">
+      {/* Tool execution timeline - shown during and after tool execution */}
+      {showToolExecution && (activeToolCalls.length > 0 || completedTools.length > 0) && (
+        <ToolExecutionIndicator
+          activeToolCalls={activeToolCalls}
+          completedTools={completedTools}
+          showToolExecution={showToolExecution}
+        />
+      )}
+      
       {/* Structured viewer for metadata/CTA (only after streaming) */}
       {!isStreaming && parsedContent && <ParsedViewer parsedContent={parsedContent} />}
       

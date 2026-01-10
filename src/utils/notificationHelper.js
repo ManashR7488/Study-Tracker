@@ -47,7 +47,7 @@ export function canShowNotifications() {
  */
 export function showSuggestionNotification(suggestion, onClick) {
   if (!canShowNotifications()) {
-    console.log("Notifications not available or not permitted");
+    // console.log("Notifications not available or not permitted");
     return null;
   }
 
@@ -69,8 +69,8 @@ export function showSuggestionNotification(suggestion, onClick) {
   // Create notification options
   const options = {
     body: description,
-    icon: '/image.png', // Use app icon
-    badge: '/image.png',
+    icon: '/icon.png', // Use app icon
+    badge: '/icon.png',
     tag: `suggestion-${type}-${Date.now()}`,
     requireInteraction: priority === 'high', // Keep high priority visible
     vibrate: priority === 'high' ? [200, 100, 200] : [100],
@@ -127,8 +127,8 @@ export function showTimeBasedNotification({ title, message, type }, onClick) {
 
   const options = {
     body: message,
-    icon: '/image.png',
-    badge: '/image.png',
+    icon: '/icon.png',
+    badge: '/icon.png',
     tag: `time-based-${type}-${Date.now()}`,
     requireInteraction: type === 'exam' || type === 'deadline',
     vibrate: [200, 100, 200],

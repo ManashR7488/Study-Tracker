@@ -5,6 +5,7 @@ import { Bot, Send, Plus, Trash2, Key, Eye, EyeOff, Menu, X, MessageSquare, Spar
 import StreamingMessage from '../components/Chat/StreamingMessage';
 import useScrollToBottom from '../hooks/useScrollToBottom';
 import useThrottledUpdate from '../hooks/useThrottledUpdate';
+import useToolExecutionState from '../hooks/useToolExecutionState';
 import PerformanceMonitor from '../components/Chat/PerformanceMonitor';
 import { STREAMING_CONFIG } from '../config/streaming';
 
@@ -418,7 +419,13 @@ function ThreadSidebar({ isOpen, onClose }) {
 /**
  * Message Bubble Component
  */
-function MessageBubble({ message, isStreaming = false, streamingContent = null }) {
+function MessageBubble({ 
+  message, 
+  isStreaming = false, 
+  streamingContent = null,
+  activeToolCalls = [],
+  completedTools = []
+}) {
   const isUser = message.role === 'user';
   
   // Use streamingContent during active streaming, otherwise use message.content
@@ -445,7 +452,13 @@ function MessageBubble({ message, isStreaming = false, streamingContent = null }
         {isUser ? (
           <p className="whitespace-pre-wrap break-words leading-relaxed text-sm md:text-base">{displayContent}</p>
         ) : (
-          <StreamingMessage content={displayContent} isStreaming={isStreaming} />
+          <StreamingMessage 
+            content={displayContent} 
+            isStreaming={isStreaming}
+            activeToolCalls={activeToolCalls}
+            completedTools={completedTools}
+            showToolExecution={true}
+          />
         )}
         
         <div className={`flex items-center gap-1 mt-2 text-[10px] font-medium opacity-60 ${isUser ? 'justify-end text-white' : 'text-gray-500'}`}>
@@ -497,6 +510,16 @@ function ChatArea() {
   const [showScrollButton, setShowScrollButton] = useState(false);
   const textareaRef = useRef(null);
 
+  // Tool execution state management
+  const {
+    activeToolCalls,
+    completedTools,
+    addToolCalls,
+    completeToolCall,
+    clearToolState,
+    getToolSummary
+  } = useToolExecutionState();
+
   const messages = getThreadMessages();
 
   // Throttle streaming updates to reduce re-renders
@@ -536,6 +559,12 @@ function ChatArea() {
     }
   }, [inputValue]);
 
+  /**
+   * Handle sending a message and streaming the response
+   * Consumes LangGraph's native [messageChunk, metadata] tuples.
+   * No manual batching—LangGraph handles all streaming logic.
+   * UI throttling via useThrottledUpdate is separate from agent streaming.
+   */
   const handleSend = async () => {
     if (!inputValue.trim() || isLoading) return;
 
@@ -566,10 +595,71 @@ function ChatArea() {
       
       setStreamingMessageId(assistantMsgId);
       
+      // Consuming LangGraph's native [messageChunk, metadata] tuples.
+      // UI throttling via useThrottledUpdate is separate from agent streaming.
       // Pass pre-placeholder history so last message is the user prompt
-      for await (const chunk of streamAgent(history, apiKey)) {
+      for await (const [messageChunk, metadata] of streamAgent(history, apiKey)) {
+        
+        console.log("--------------->  msg chunk", messageChunk, "metadata", metadata);
+        
+        // Handle different message types based on metadata
+        const messageType = metadata?.messageType;
+        
+        if (messageType === 'tool_call') {
+          // Tool calls detected - update active tool calls
+          const toolCalls = metadata.toolCalls || messageChunk.tool_calls || [];
+          if (toolCalls.length > 0) {
+            addToolCalls(toolCalls);
+            console.log(`\u2699\ufe0f UI: Added ${toolCalls.length} tool call(s)`);
+          }
+          continue;
+        }
+        
+        if (messageType === 'tool_result') {
+          // Tool result received - complete the tool call
+          const toolCallId = metadata.toolCallId;
+          const toolOutput = metadata.toolOutput || messageChunk.content;
+          if (toolCallId) {
+            completeToolCall(toolCallId, toolOutput);
+            console.log(`\u2705 UI: Tool result received for ${toolCallId}`);
+          }
+          continue;
+        }
+        
+        // Regular content streaming (messageType === 'content')
+        const rawContent = messageChunk?.content;
+        if (!rawContent) continue;
+        
+        // Normalize content to string (handle arrays, objects, etc.)
+        let chunk;
+        if (Array.isArray(rawContent)) {
+          // If content is an array, map to text/string values and join
+          chunk = rawContent.map(part => {
+            if (typeof part === 'string') return part;
+            if (typeof part === 'object' && part !== null) {
+              return part.text || part.content || String(part);
+            }
+            return String(part);
+          }).join('');
+        } else if (typeof rawContent === 'string') {
+          chunk = rawContent;
+        } else {
+          // Coerce other types to string
+          chunk = String(rawContent);
+        }
+        
+        if (!chunk) continue;
+        
         chunkCounter++;
         buffer += chunk;
+        
+        // Log metadata on first chunk for debugging
+        if (chunkCounter === 1 && metadata) {
+          console.log('🏷️ Stream metadata:', {
+            langgraph_step: metadata.langgraph_step,
+            langgraph_node: metadata.langgraph_node,
+          });
+        }
         
         // Update local state (doesn't trigger store subscribers)
         setStreamingContent(buffer);
@@ -590,7 +680,9 @@ function ChatArea() {
       updateMessage(assistantMsgId, buffer);
       
       const totalTime = ((Date.now() - startTime) / 1000).toFixed(2);
-      console.log(`✅ Streaming complete: ${chunkCounter} chunks, ${buffer.length} chars, ${totalTime}s`);
+      const toolSummary = getToolSummary();
+      console.log(`\u2705 Streaming complete: ${chunkCounter} chunks, ${buffer.length} chars, ${totalTime}s`);
+      console.log(`\ud83d\udd27 Tool usage: ${toolSummary.totalCalls} calls, ${toolSummary.completedCalls} completed`);
     } catch (error) {
       console.error('❌ Chat error:', error.message);
       
@@ -613,6 +705,7 @@ function ChatArea() {
       setStreamingContent('');
       setStreamingMessageId(null);
       setChunkCount(0);
+      clearToolState(); // Clear tool execution state
       // Force scroll to bottom after streaming completes
       setTimeout(() => forceScroll(), 100);
     }
@@ -685,6 +778,8 @@ function ChatArea() {
                 message={message} 
                 isStreaming={isLoading && index === messages.length - 1}
                 streamingContent={message.id === streamingMessageId ? throttledStreamingContent : null}
+                activeToolCalls={message.id === streamingMessageId ? activeToolCalls : []}
+                completedTools={message.id === streamingMessageId ? completedTools : []}
               />
             ))}
             {isLoading && <TypingIndicator />}

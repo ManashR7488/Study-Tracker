@@ -2,8 +2,9 @@ import { useRef, useEffect, useCallback } from 'react';
 import { STREAMING_CONFIG } from '../config/streaming';
 
 /**
- * RAF-based scroll manager with user scroll detection
- * Automatically pauses when user scrolls up to read history
+ * RAF-based scroll optimization for LangGraph streaming
+ * Automatically pauses when user scrolls up to read history.
+ * This is UI-level optimization; LangGraph handles agent-level streaming natively.
  * 
  * @param {Array} dependency - Dependency array to trigger scroll
  * @param {boolean} enabled - Whether auto-scroll is enabled

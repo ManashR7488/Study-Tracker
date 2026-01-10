@@ -154,6 +154,7 @@ export const useStudyStore = create(
       settings: {
         googleApiKey: "",
         groqApiKey: "",
+        tavilyApiKey: "",
         userName: "Scholar",
       },
       // User State (mood, energy, focus, work mode)

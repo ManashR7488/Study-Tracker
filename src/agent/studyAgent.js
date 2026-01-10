@@ -1,45 +1,31 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { HumanMessage, AIMessage, SystemMessage, ToolMessage } from "@langchain/core/messages";
+import { HumanMessage, AIMessage, SystemMessage } from "@langchain/core/messages";
 import { tools } from "../tools/studyTools.js";
 import { SYSTEM_MESSAGE } from "./systemMessage.js";
-import { STREAMING_CONFIG } from "../config/streaming.js";
+import { createAgentGraph } from "./graph.js";
 
 /**
- * Direct LLM Streaming with Manual ReAct Agent Loop
+ * Modern LangGraph StateGraph Streaming with Automatic Tool Execution
  *
- * Simplified architecture for reliable token-level streaming:
- * - Uses Gemini's native .stream() method for real-time token emission
- * - Manual tool execution loop: Stream → detect tool calls → execute → continue
- * - No LangGraph state management overhead
- * - Chunk batching to reduce generator yields and prevent render storms
+ * Modern architecture for reliable token-level streaming:
+ * - Uses LangGraph's StateGraph with native streaming support
+ * - Automatic tool execution via ToolNode (no manual loop)
+ * - Streams with streamMode: "messages" returning [messageChunk, metadata] tuples
+ * - StateGraph handles message history with reducer pattern
+ * - ToolNode automatically processes tool calls and adds results to state
+ * - Graph handles cycles naturally without artificial iteration limits
  * - Comprehensive logging at every step for easy debugging
+ *
+ * Internally uses [messageChunk, metadata] tuples from LangGraph streaming API
  */
 
-// Maximum iterations to prevent infinite loops
-const MAX_ITERATIONS = 10;
-
 /**
- * Create LLM instance with tools bound
- */
-function createLLM(apiKey) {
-  const llm = new ChatGoogleGenerativeAI({
-    model: "gemini-2.5-flash",
-    apiKey: apiKey,
-    temperature: 0.7,
-    streaming: true,
-    maxOutputTokens: 30000,
-  });
-
-  return llm.bindTools(tools);
-}
-
-/**
- * Stream agent responses with manual ReAct loop
- * Direct LLM streaming with tool execution for real-time token delivery
+ * Stream agent responses with modern LangGraph StateGraph
+ * Automatic tool execution and native streaming for real-time token delivery
  *
  * @param {Array} messages - Chat history in format [{role: 'user'|'assistant', content: string}]
  * @param {string} apiKey - Google API key
- * @returns {AsyncGenerator<string>} Stream of text chunks
+ * @returns {AsyncGenerator<[object, object]>} Stream of [messageChunk, metadata] tuples from LangGraph
  */
 export async function* streamAgent(messages, apiKey) {
   if (!apiKey) {
@@ -89,157 +75,116 @@ export async function* streamAgent(messages, apiKey) {
       lastRole: conversationHistory[conversationHistory.length - 1]?.constructor.name,
     });
 
-    // Create LLM with tools
-    const llmWithTools = createLLM(apiKey);
+    // Step A: Create LLM with tools bound
+    console.log("🔧 Initializing LLM with tools...");
+    const llm = new ChatGoogleGenerativeAI({
+      model: "gemini-2.5-flash",
+      apiKey: apiKey,
+      temperature: 0.7,
+      streaming: true,
+      maxOutputTokens: 30000,
+    });
+    const llmWithTools = llm.bindTools(tools);
+    console.log("✅ LLM initialized with", tools.length, "tools");
 
-    // Manual ReAct loop
-    let currentMessages = [...conversationHistory];
-    let iteration = 0;
+    // Step B: Build StateGraph
+    console.log("🏗️ Building StateGraph...");
+    const graph = createAgentGraph(llmWithTools, tools);
+    console.log("✅ StateGraph compiled");
 
-    while (iteration < MAX_ITERATIONS) {
-      iteration++;
-      console.log(`🚀 Agent iteration ${iteration}/${MAX_ITERATIONS}`);
+    // Step C: Prepare initial state
+    const initialState = {
+      messages: conversationHistory,
+    };
+    console.log("📦 Initial state prepared with", conversationHistory.length, "messages");
 
-      // Stream LLM response
-      console.log("💬 Streaming LLM response...");
-      const stream = await llmWithTools.stream(currentMessages);
+    // Step D: Stream with modern API
+    // LangGraph handles all message chunking, tool execution, and state management.
+    // No manual batching needed - StateGraph streams tokens natively.
+    console.log("🚀 Starting StateGraph stream with streamMode: 'messages'...");
+    const stream = await graph.stream(initialState, {
+      streamMode: "messages",
+    });
 
-      let fullResponse = null;
-      let contentBuffer = "";
-      let chunkBuffer = "";
-      let chunksSinceYield = 0;
-      let tokenCount = 0;
+    let tokenCount = 0;
+    let totalContent = "";
 
-      // Stream tokens in real-time with batching
-      for await (const chunk of stream) {
-        fullResponse = fullResponse ? fullResponse.concat(chunk) : chunk;
-
-        if (chunk.content) {
-          const preview = chunk.content.slice(0, 20);
-          tokenCount++;
-          
-          if (tokenCount <= 5 || tokenCount % 20 === 0) {
-            console.log(
-              `📨 Token ${tokenCount}: "${preview}${chunk.content.length > 20 ? "..." : ""}"`
-            );
-          }
-          
-          contentBuffer += chunk.content;
-          chunkBuffer += chunk.content;
-          chunksSinceYield++;
-          
-          // Yield batched chunks to reduce generator yields
-          if (chunksSinceYield >= STREAMING_CONFIG.MAX_CHUNKS_PER_RENDER) {
-            yield chunkBuffer;
-            chunkBuffer = "";
-            chunksSinceYield = 0;
-          }
-        }
+    // Iterate over [messageChunk, metadata] tuples
+    for await (const [messageChunk, metadata] of stream) {
+      
+      // Detect message type and yield ALL message types (not just content)
+      let messageType = null;
+      let enhancedMetadata = { ...metadata };
+      
+      // Check for tool calls (AIMessage with tool_calls)
+      if (messageChunk.tool_calls && messageChunk.tool_calls.length > 0) {
+        messageType = 'tool_call';
+        const toolNames = messageChunk.tool_calls.map((tc) => tc.name).join(", ");
+        enhancedMetadata.messageType = 'tool_call';
+        enhancedMetadata.toolNames = toolNames;
+        enhancedMetadata.toolCalls = messageChunk.tool_calls;
+        
+        console.log(`⚙️ Tool calls detected: ${toolNames}`);
+        console.log(`🔄 ToolNode will execute automatically...`);
+        
+        // Yield tool call to UI
+        yield [messageChunk, enhancedMetadata];
+        continue;
       }
       
-      // Yield remaining buffered content
-      if (chunkBuffer) {
-        yield chunkBuffer;
+      // Check for tool results (ToolMessage)
+      if (messageChunk.constructor.name === 'ToolMessage') {
+        messageType = 'tool_result';
+        enhancedMetadata.messageType = 'tool_result';
+        enhancedMetadata.toolOutput = messageChunk.content;
+        enhancedMetadata.toolCallId = messageChunk.tool_call_id;
+        
+        const preview = typeof messageChunk.content === 'string' 
+          ? messageChunk.content.slice(0, 100)
+          : String(messageChunk.content).slice(0, 100);
+        console.log(`✅ Tool result received: ${preview}...`);
+        
+        // Yield tool result to UI
+        yield [messageChunk, enhancedMetadata];
+        continue;
       }
+      
+      // Regular content streaming (AIMessage with content)
+      if (messageChunk.content) {
+        messageType = 'content';
+        const content = messageChunk.content;
+        totalContent += content;
+        tokenCount++;
+        
+        enhancedMetadata.messageType = 'content';
 
-      console.log(
-        `✅ Stream complete: ${contentBuffer.length} chars, ${tokenCount} tokens`
-      );
-
-      // Check for tool calls
-      const toolCalls = fullResponse?.tool_calls || [];
-
-      if (toolCalls.length === 0) {
-        console.log("✅ Response complete, no tool calls");
-        console.log(`🏁 Agent loop complete after ${iteration} iteration(s)`);
-        return;
-      }
-
-      // Tool calls detected
-      const toolNames = toolCalls.map((tc) => tc.name).join(", ");
-      console.log(`⚙️ Detected ${toolCalls.length} tool call(s): ${toolNames}`);
-      yield `\n\n⚙️Executing: ${toolNames}...\n`;
-
-      // Add AI message with tool calls to history
-      currentMessages.push(fullResponse);
-
-      // Execute each tool
-      for (const toolCall of toolCalls) {
-        const toolName = toolCall.name;
-        const toolArgs = toolCall.args;
-
-        console.log(
-          `⚙️ Executing ${toolName}(${JSON.stringify(toolArgs).slice(
-            0,
-            50
-          )}...)`
-        );
-
-        try {
-          // Find and invoke tool
-          const tool = tools.find((t) => t.name === toolName);
-          if (!tool) {
-            throw new Error(`Tool ${toolName} not found`);
-          }
-
-          const result = await tool.invoke(toolArgs);
-          
-          // Parse result for better handling
-          let resultContent = result;
-          let parsedResult = null;
-          
-          if (typeof result === "string") {
-            try {
-              parsedResult = JSON.parse(result);
-              console.log(`📋 Parsed structured result from ${toolName}:`, {
-                hasInstruction: !!parsedResult.instruction,
-                topicName: parsedResult.topicName,
-                context: parsedResult.context?.slice(0, 50),
-              });
-            } catch {
-              // Not JSON, treat as plain string
-            }
-          }
-          
-          const resultPreview =
-            typeof result === "string"
-              ? result.slice(0, 100)
-              : JSON.stringify(result).slice(0, 100);
-
+        // Log periodic updates
+        if (tokenCount <= 5 || tokenCount % 20 === 0) {
+          const preview = content.slice(0, 20);
           console.log(
-            `✅ ${toolName} → ${resultPreview}${
-              result.length > 100 ? "..." : ""
-            }`
-          );
-
-          // Add tool result to history
-          currentMessages.push(
-            new ToolMessage({
-              content:
-                typeof result === "string" ? result : JSON.stringify(result),
-              tool_call_id: toolCall.id,
-            })
-          );
-        } catch (error) {
-          console.error(`❌ Tool ${toolName} error:`, error.message);
-
-          // Add error message to history
-          currentMessages.push(
-            new ToolMessage({
-              content: `Error: ${error.message}`,
-              tool_call_id: toolCall.id,
-            })
+            `📨 Token ${tokenCount}: "${preview}${content.length > 20 ? "..." : ""}"`
           );
         }
-      }
 
-      // Continue loop to get LLM's response to tool results
-      console.log("🔄 Continuing loop with tool results...");
+        // Log metadata for debugging
+        if (tokenCount === 1 && metadata) {
+          console.log("🏷️ Stream metadata:", {
+            langgraph_step: metadata.langgraph_step,
+            langgraph_node: metadata.langgraph_node,
+            langgraph_triggers: metadata.langgraph_triggers,
+          });
+        }
+
+        // Yield content tuple to UI
+        yield [messageChunk, enhancedMetadata];
+      }
     }
 
-    // Max iterations reached
-    console.warn(`⚠️ Max iterations (${MAX_ITERATIONS}) reached, stopping`);
-    yield "\n\n(Maximum iteration limit reached)";
+    console.log(
+      `✅ Stream complete: ${totalContent.length} chars, ${tokenCount} message chunks`
+    );
+    console.log("🏁 StateGraph execution complete");
+
   } catch (error) {
     console.error("❌ Error in streamAgent:", error);
 

@@ -91,7 +91,7 @@ export default function ParsedViewer({ parsedContent }) {
               <button
                 onClick={() => {
                   // TODO: Wire up CTA actions to chat input
-                  console.log('CTA clicked:', cta);
+                  // console.log('CTA clicked:', cta);
                 }}
                 className="text-xs font-bold text-lime-700 hover:text-lime-800 uppercase tracking-wider hover:underline"
               >
